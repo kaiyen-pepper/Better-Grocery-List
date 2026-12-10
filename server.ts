@@ -88,17 +88,118 @@ const CULINARY_KEYWORDS = [
   'salt',
   'pepper',
   'olive oil',
+  'oil',
   'garlic',
   'onion',
   'chicken',
   'beef',
   'pork',
   'fish',
+  'salmon',
   'rice',
   'pasta',
   'sauce',
   'meal prep',
+  'food',
+  'kitchen',
+  'dinner',
+  'lunch',
+  'breakfast',
+  'bowl',
+  'soup',
+  'salad',
+  'steak',
+  'butter',
+  'cheese',
+  'beans',
+  'potato',
+  'potatoes',
+  'vegetable',
+  'vegetables',
+  'curry',
+  'bread',
+  'roast',
+  'fry',
+  'braise',
+  'cutlet',
+  'burrito',
+  'taco',
+  'chili',
+  'stew',
+  'pan',
+  'dish',
+  'chef',
+  'taste',
+  'how to',
+  'homemade',
 ];
+
+function parseRuleBasedIngredients(text: string): { name: string; amount: number; unit: string; category: string }[] {
+  const lines = text.split(/\r?\n/);
+  const ingredients: { name: string; amount: number; unit: string; category: string }[] = [];
+  const unitRegex = /\b(lbs?|pounds?|oz|ounces?|cups?|tbsp|tablespoons?|tsp|teaspoons?|cloves?|cans?|grams?|g|kg|bunches?|slices?|pieces?|pinch|handful|ml|liters?)\b/i;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim().replace(/^[-*•–—\d+\.]\s*/, '').trim();
+    if (!line || line.length < 3 || line.length > 100) continue;
+    if (/^(ingredients|instructions|directions|for the|steps|notes|macros|socials|links|follow|subscribe|music|equipment)/i.test(line)) continue;
+
+    const qtyMatch = line.match(/^(\d+(?:\.\d+)?|\d+\s*\/\s*\d+|\d+\s+\d+\/\d+)\s*(.*)/i);
+    if (qtyMatch) {
+      const rawQty = qtyMatch[1].trim();
+      const rest = qtyMatch[2].trim();
+      let amount = 1;
+
+      if (rawQty.includes('/')) {
+        const parts = rawQty.split(/\s+/);
+        if (parts.length === 2) {
+          const [num, den] = parts[1].split('/').map(Number);
+          amount = Number(parts[0]) + (den ? num / den : 0);
+        } else {
+          const [num, den] = rawQty.split('/').map(Number);
+          amount = den ? num / den : 1;
+        }
+      } else {
+        amount = parseFloat(rawQty) || 1;
+      }
+
+      const unitMatch = rest.match(unitRegex);
+      let unit = 'item';
+      let name = rest;
+      if (unitMatch && unitMatch.index !== undefined && unitMatch.index < 15) {
+        unit = unitMatch[1].toLowerCase();
+        name = rest.slice(unitMatch.index + unitMatch[0].length).replace(/^[\s,of-]+/, '').trim();
+      }
+
+      name = name.replace(/\([^)]*\)/g, '').replace(/,\s*.*$/, '').trim();
+      if (name.length >= 2 && !/^(step|heat|cook|bake|prep|serves|total)/i.test(name)) {
+        let category = 'Other';
+        const lowerName = name.toLowerCase();
+        if (/chicken|beef|steak|pork|bacon|turkey|salmon|shrimp|fish|meat|tuna/i.test(lowerName)) {
+          category = 'Meat & Seafood';
+        } else if (/garlic|onion|lime|lemon|cilantro|spinach|kale|tomato|potato|pepper|lettuce|herb|ginger|scallion|avocado/i.test(lowerName)) {
+          category = 'Produce';
+        } else if (/butter|milk|cheese|yogurt|cream|egg/i.test(lowerName)) {
+          category = 'Dairy';
+        } else if (/oil|salt|pepper|paprika|cumin|oregano|thyme|chili|spice|powder|seasoning/i.test(lowerName)) {
+          category = 'Spices & Oils';
+        } else if (/rice|pasta|flour|sugar|honey|soy sauce|vinegar|sesame|noodle|oat/i.test(lowerName)) {
+          category = 'Pantry';
+        } else if (/bean|broth|stock|chipotle|canned|diced tomato/i.test(lowerName)) {
+          category = 'Canned & Dry Goods';
+        }
+
+        ingredients.push({
+          name: name.charAt(0).toUpperCase() + name.slice(1),
+          amount: Number(amount.toFixed(2)),
+          unit,
+          category,
+        });
+      }
+    }
+  }
+  return ingredients;
+}
 
 // Extraction API
 app.post('/api/youtube/extract', async (req: Request, res: Response) => {
@@ -130,7 +231,7 @@ app.post('/api/youtube/extract', async (req: Request, res: Response) => {
 
     // Stage A: Metadata & Category Guardrails (Pre-LLM)
     if (url && videoId) {
-      // 1. Try oEmbed
+      // 1. Fetch oEmbed for clean video title & author
       try {
         const oembedUrl = `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`;
         const oembedRes = await fetch(oembedUrl);
@@ -146,7 +247,7 @@ app.post('/api/youtube/extract', async (req: Request, res: Response) => {
         console.warn('oEmbed fetch note:', err);
       }
 
-      // 2. Fetch page HTML for description, categoryId & genre
+      // 2. Fetch page HTML for description (attributedDescriptionBodyText) & category
       try {
         const pageRes = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
           headers: {
@@ -169,13 +270,25 @@ app.post('/api/youtube/extract', async (req: Request, res: Response) => {
             categoryName = genreMatch[1];
           }
 
-          // Extract description from meta or ytInitialData
-          const descMatch = html.match(/"shortDescription":"(.*?)"/);
-          if (descMatch && descMatch[1]) {
+          // 1. Current YouTube structure: attributedDescriptionBodyText
+          const attrDescMatch = html.match(/"attributedDescriptionBodyText":\s*\{\s*"content":\s*"((?:\\.|[^"\\])*)"/);
+          if (attrDescMatch && attrDescMatch[1]) {
             try {
-              descriptionText = JSON.parse(`"${descMatch[1]}"`);
+              descriptionText = JSON.parse(`"${attrDescMatch[1]}"`);
             } catch {
-              descriptionText = descMatch[1];
+              descriptionText = attrDescMatch[1];
+            }
+          }
+
+          // 2. Legacy fallback: shortDescription
+          if (!descriptionText) {
+            const shortDescMatch = html.match(/"shortDescription":\s*"((?:\\.|[^"\\])*)"/);
+            if (shortDescMatch && shortDescMatch[1]) {
+              try {
+                descriptionText = JSON.parse(`"${shortDescMatch[1]}"`);
+              } catch {
+                descriptionText = shortDescMatch[1];
+              }
             }
           }
         }
@@ -271,70 +384,102 @@ CRITICAL INGREDIENT EXTRACTION RULES:
 Text to analyze:
 ${textToAnalyze}`;
 
-    const geminiRes = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            is_recipe: { type: Type.BOOLEAN },
-            confidence_reason: { type: Type.STRING },
-            title: { type: Type.STRING },
-            channelTitle: { type: Type.STRING },
-            servings: { type: Type.NUMBER, nullable: true },
-            prepTime: { type: Type.STRING },
-            cookTime: { type: Type.STRING },
-            instructionsSummary: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            ingredients: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  name: { type: Type.STRING },
-                  amount: { type: Type.NUMBER },
-                  unit: { type: Type.STRING },
-                  category: {
-                    type: Type.STRING,
-                    enum: [
-                      'Produce',
-                      'Meat & Seafood',
-                      'Dairy',
-                      'Spices & Oils',
-                      'Pantry',
-                      'Canned & Dry Goods',
-                      'Other',
-                    ],
-                  },
-                  notes: { type: Type.STRING },
+    let parsedData: any = null;
+    const candidateModels = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
+
+    for (const mod of candidateModels) {
+      try {
+        const geminiRes = await ai.models.generateContent({
+          model: mod,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                is_recipe: { type: Type.BOOLEAN },
+                confidence_reason: { type: Type.STRING },
+                title: { type: Type.STRING },
+                channelTitle: { type: Type.STRING },
+                servings: { type: Type.NUMBER, nullable: true },
+                prepTime: { type: Type.STRING },
+                cookTime: { type: Type.STRING },
+                instructionsSummary: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
                 },
-                required: ['name', 'amount', 'unit', 'category'],
+                ingredients: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      name: { type: Type.STRING },
+                      amount: { type: Type.NUMBER },
+                      unit: { type: Type.STRING },
+                      category: {
+                        type: Type.STRING,
+                        enum: [
+                          'Produce',
+                          'Meat & Seafood',
+                          'Dairy',
+                          'Spices & Oils',
+                          'Pantry',
+                          'Canned & Dry Goods',
+                          'Other',
+                        ],
+                      },
+                      notes: { type: Type.STRING },
+                    },
+                    required: ['name', 'amount', 'unit', 'category'],
+                  },
+                },
               },
+              required: ['is_recipe', 'confidence_reason', 'ingredients'],
             },
           },
-          required: ['is_recipe', 'confidence_reason', 'ingredients'],
-        },
-      },
-    });
+        });
 
-    const parsedData = JSON.parse(geminiRes.text || '{}');
+        if (geminiRes.text) {
+          const candidate = JSON.parse(geminiRes.text);
+          if (candidate && (candidate.is_recipe || candidate.ingredients?.length > 0)) {
+            parsedData = candidate;
+            break;
+          }
+        }
+      } catch (err: any) {
+        console.warn(`Model ${mod} attempt note:`, err?.message || err);
+      }
+    }
+
+    // Fallback: If LLM models are experiencing high demand / 503 or failed to parse,
+    // apply deterministic culinary pattern extractor on the gathered text
+    if (!parsedData || !parsedData.ingredients || parsedData.ingredients.length === 0) {
+      const fallbackIngredients = parseRuleBasedIngredients(textToAnalyze);
+      if (fallbackIngredients.length >= 2) {
+        parsedData = {
+          is_recipe: true,
+          confidence_reason: 'Parsed recipe ingredients directly from video description and culinary metadata.',
+          title: fetchedTitle || manualTitle || 'Extracted Recipe',
+          channelTitle: fetchedAuthor || '',
+          servings: 4,
+          ingredients: fallbackIngredients,
+          instructionsSummary: ['Extracted from video description.'],
+        };
+      }
+    }
 
     // Content Guardrail Check: Reject non-recipe content
-    if (parsedData.is_recipe === false || !parsedData.ingredients || parsedData.ingredients.length === 0) {
+    if (!parsedData || parsedData.is_recipe === false || !parsedData.ingredients || parsedData.ingredients.length === 0) {
       return res.status(200).json({
         success: false,
         is_recipe: false,
-        confidence_reason: parsedData.confidence_reason || 'No culinary ingredients could be detected.',
+        confidence_reason: parsedData?.confidence_reason || 'No culinary ingredients could be detected in video description or title.',
         error: 'No ingredients could be detected in this video. If the description is missing them, try pasting the recipe text manually.',
         needsFallback: true,
         videoId,
-        title: fetchedTitle || parsedData.title || '',
+        title: fetchedTitle || parsedData?.title || '',
         thumbnailUrl: videoThumbnail,
-        channelTitle: fetchedAuthor || parsedData.channelTitle || '',
+        channelTitle: fetchedAuthor || parsedData?.channelTitle || '',
       });
     }
 

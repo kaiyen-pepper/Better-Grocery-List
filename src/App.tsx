@@ -31,7 +31,8 @@ import {
   FileText,
   CheckCircle2,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  ExternalLink
 } from 'lucide-react';
 
 import {
@@ -964,85 +965,58 @@ export default function App() {
                           Select a tested YouTube meal prep preset to populate video URL, sample transcript, and ingredient parser:
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              loadPreset(
-                                SAMPLE_RECIPE_PRESETS[0].title,
-                                SAMPLE_RECIPE_PRESETS[0].youtubeUrl,
-                                'Chicken breast, chipotle in adobo, garlic, lime, extra virgin olive oil, basmati rice, black beans, cilantro, kosher salt'
-                              )
-                            }
-                            className="p-3 border border-[#E0DACB] bg-[#FBF9F5] hover:bg-[#EFEADF] text-left rounded text-xs space-y-1 transition cursor-pointer"
-                          >
-                            <div className="flex items-center text-red-700 font-bold space-x-1">
-                              <Youtube className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">Ethan Chlebowski - Meal Prep Bowls</span>
-                            </div>
-                            <div className="text-[10px] text-[#7E786D]">
-                              Extracts: Chicken Breast, Chipotle, Rice, Beans...
-                            </div>
-                          </button>
+                          {SAMPLE_RECIPE_PRESETS.map((preset, idx) => (
+                            <div
+                              key={preset.id}
+                              onClick={() =>
+                                loadPreset(
+                                  preset.title,
+                                  preset.youtubeUrl,
+                                  preset.ingredients.map((i) => `${i.amount} ${i.unit} ${i.name}`).join(', ')
+                                )
+                              }
+                              className="p-3 border border-[#E0DACB] bg-[#FBF9F5] hover:bg-[#EFEADF] rounded text-xs space-y-2 transition cursor-pointer flex flex-col justify-between"
+                            >
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center text-red-700 font-bold space-x-1.5 truncate mr-2">
+                                    <Youtube className="w-3.5 h-3.5 shrink-0" />
+                                    <span className="truncate">{preset.channelTitle || 'Chef'}</span>
+                                  </div>
+                                  <a
+                                    href={preset.youtubeUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="p-1 text-[#8C867A] hover:text-red-700 hover:bg-[#EAE4D7] rounded transition cursor-pointer shrink-0 flex items-center space-x-1"
+                                    title="Watch video on YouTube (opens in new tab)"
+                                  >
+                                    <span className="text-[9px] font-bold">Watch</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                </div>
+                                <div className="font-bold text-[#1C1A18] line-clamp-1">{preset.title}</div>
+                                <div className="text-[10px] text-[#7E786D] line-clamp-1">
+                                  Extracts: {preset.ingredients.slice(0, 4).map((i) => i.name).join(', ')}...
+                                </div>
+                              </div>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              loadPreset(
-                                SAMPLE_RECIPE_PRESETS[1].title,
-                                SAMPLE_RECIPE_PRESETS[1].youtubeUrl,
-                                'Cannellini beans, vegetable broth, baby spinach, yellow onion, garlic, olive oil, diced tomatoes, lemon'
-                              )
-                            }
-                            className="p-3 border border-[#E0DACB] bg-[#FBF9F5] hover:bg-[#EFEADF] text-left rounded text-xs space-y-1 transition cursor-pointer"
-                          >
-                            <div className="flex items-center text-red-700 font-bold space-x-1">
-                              <Youtube className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">Rainbow Plant Life - Tuscan Soup</span>
+                              <div className="pt-2 border-t border-dashed border-[#D4CEBF] flex items-center justify-between gap-2">
+                                <span className="text-[9px] text-[#8C867A]">Click card to load</span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    quickAddPreset(idx);
+                                  }}
+                                  className="px-2 py-1 bg-[#1C1A18] text-[#FBF9F5] hover:bg-[#33302C] text-[9px] font-bold uppercase rounded transition cursor-pointer shrink-0"
+                                  title="Add directly to grocery list"
+                                >
+                                  + Quick Add
+                                </button>
+                              </div>
                             </div>
-                            <div className="text-[10px] text-[#7E786D]">
-                              Extracts: Cannellini Beans, Broth, Spinach, Onion...
-                            </div>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              loadPreset(
-                                SAMPLE_RECIPE_PRESETS[2].title,
-                                SAMPLE_RECIPE_PRESETS[2].youtubeUrl,
-                                'Sirloin steak, russet potatoes, unsalted butter, garlic, olive oil, soy sauce, salt, black pepper'
-                              )
-                            }
-                            className="p-3 border border-[#E0DACB] bg-[#FBF9F5] hover:bg-[#EFEADF] text-left rounded text-xs space-y-1 transition cursor-pointer"
-                          >
-                            <div className="flex items-center text-red-700 font-bold space-x-1">
-                              <Youtube className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">Pro Home Cooks - Steak Bites</span>
-                            </div>
-                            <div className="text-[10px] text-[#7E786D]">
-                              Extracts: Sirloin Steak, Russet Potatoes, Butter...
-                            </div>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              loadPreset(
-                                SAMPLE_RECIPE_PRESETS[3].title,
-                                SAMPLE_RECIPE_PRESETS[3].youtubeUrl,
-                                'Chicken thighs, jasmine rice, soy sauce, clover honey, garlic, bell peppers, yellow onion, sesame seeds'
-                              )
-                            }
-                            className="p-3 border border-[#E0DACB] bg-[#FBF9F5] hover:bg-[#EFEADF] text-left rounded text-xs space-y-1 transition cursor-pointer"
-                          >
-                            <div className="flex items-center text-red-700 font-bold space-x-1">
-                              <Youtube className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">Joshua Weissman - Honey Soy Prep</span>
-                            </div>
-                            <div className="text-[10px] text-[#7E786D]">
-                              Extracts: Chicken Thighs, Jasmine Rice, Honey, Soy...
-                            </div>
-                          </button>
+                          ))}
                         </div>
                       </div>
                     ) : (
@@ -1263,8 +1237,24 @@ export default function App() {
                                 ></span>
                                 <span>{rec.title}</span>
                               </div>
-                              <div className="text-[10px] text-[#7E786D]">
-                                {rec.channelTitle || 'Chef'} • {rec.ingredients.length} items
+                              <div className="text-[10px] text-[#7E786D] flex items-center flex-wrap gap-x-2">
+                                <span>{rec.channelTitle || 'Chef'} • {rec.ingredients.length} items</span>
+                                {rec.youtubeUrl && (
+                                  <>
+                                    <span>•</span>
+                                    <a
+                                      href={rec.youtubeUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center space-x-1 text-red-700 hover:text-red-900 font-semibold underline cursor-pointer"
+                                      title="Open YouTube video in new tab"
+                                    >
+                                      <Youtube className="w-3 h-3 text-red-600 shrink-0" />
+                                      <span>Watch</span>
+                                      <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                                    </a>
+                                  </>
+                                )}
                               </div>
                             </div>
 
@@ -1588,6 +1578,48 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+
+                  {/* Selected Recipe Source Video Banner */}
+                  {selectedRecipeTab !== 'ALL' && (() => {
+                    const activeRec = recipes.find((r) => r.id === selectedRecipeTab);
+                    if (!activeRec) return null;
+                    return (
+                      <div className="mt-3 p-3 bg-[#F4EFE4] border border-[#DDD5C7] rounded flex items-center justify-between text-xs gap-3">
+                        <div className="flex items-center space-x-2.5 min-w-0">
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0"
+                            style={{
+                              backgroundColor:
+                                typeof activeRec.colorTag === 'string'
+                                  ? activeRec.colorTag
+                                  : activeRec.colorTag?.accent || '#d2e823',
+                            }}
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold text-[#1C1A18] truncate text-xs">
+                              {activeRec.title}
+                            </div>
+                            <div className="text-[10px] text-[#7E786D]">
+                              {activeRec.channelTitle || 'Chef'} • {activeRec.servings} Servings ({activeRec.ingredients.length} items)
+                            </div>
+                          </div>
+                        </div>
+                        {activeRec.youtubeUrl && (
+                          <a
+                            href={activeRec.youtubeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center space-x-1.5 px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded text-[11px] shrink-0 transition shadow-xs cursor-pointer"
+                            title="Watch original recipe video on YouTube"
+                          >
+                            <Youtube className="w-3.5 h-3.5" />
+                            <span>Watch Video</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Packaging Controls Toggle */}
                   <div className="flex justify-between items-center bg-[#F2EDE2] p-3 rounded my-5 text-xs">
